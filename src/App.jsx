@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Home,
@@ -43,6 +43,10 @@ export default function App() {
   const [activeInfo, setActiveInfo] = useState(null);
   const [isMuted, setIsMuted] = useState(true);
   const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view, activeProduct]);
 
   const filteredProducts =
     activeCategory === 'all'
