@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo, LeafSeparator } from './Logo';
 import { toBnNumber } from '../data/products';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 const BD_DISTRICTS = [
   'ঢাকা',
@@ -41,6 +42,9 @@ export default function OrderMemoPage({ items, onBack, onOrderComplete }) {
   });
   const [showPolicy, setShowPolicy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [orderNumber, setOrderNumber] = useState(null);
 
   const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   const totalPacks = items.reduce((sum, item) => sum + item.qty, 0);
@@ -48,11 +52,48 @@ export default function OrderMemoPage({ items, onBack, onOrderComplete }) {
   const deliveryCharge = isFreeDelivery ? 0 : form.district === 'ঢাকা' ? 60 : 100;
   const grandTotal = subtotal + deliveryCharge;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
-    if (onOrderComplete) {
-      onOrderComplete();
+    setSubmitting(true);
+    setSubmitError(null);
+
+    const payload = {
+      customer_name: form.name.trim(),
+      phone: form.phone.trim(),
+      address: form.address.trim(),
+      district: form.district.trim(),
+      thana: form.thana.trim(),
+      items: items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        weight: item.weight,
+        price: item.price,
+        qty: item.qty,
+      })),
+      subtotal,
+      delivery_charge: deliveryCharge,
+      total: grandTotal,
+      status: 'pending',
+    };
+
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.from('orders').insert(payload);
+        if (error) throw error;
+        setOrderNumber('SK-' + Math.floor(100000 + Math.random() * 900000));
+      } else {
+        setOrderNumber('DEMO-' + Math.floor(1000 + Math.random() * 9000));
+      }
+      setSubmitted(true);
+      if (onOrderComplete) {
+        onOrderComplete();
+      }
+    } catch (err) {
+      setSubmitError(
+        err?.message || 'অর্ডার পাঠাতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -146,16 +187,34 @@ export default function OrderMemoPage({ items, onBack, onOrderComplete }) {
                   fontSize: 14.5,
                   color: 'var(--ink-secondary)',
                   maxWidth: 420,
-                  margin: '0 auto 24px',
+                  margin: '0 auto 14px',
                 }}
               >
                 ধন্যবাদ <strong>{form.name}</strong>। সতেজ খাদ্য টিম শীঘ্রই{' '}
                 <strong>{form.phone}</strong> নম্বরে কল করে আপনার অর্ডারটি কনফার্ম
                 করবে।
               </p>
-              <button type="button" className="btn-primary" onClick={onBack}>
-                হোম পেজে ফিরে যান
-              </button>
+              {orderNumber && (
+                <div
+                  style={{
+                    display: 'inline-block',
+                    marginBottom: 22,
+                    padding: '6px 14px',
+                    borderRadius: 999,
+                    background: '#F6F0E6',
+                    fontSize: 12.5,
+                    fontFamily: 'var(--font-en)',
+                    color: 'var(--ink-primary)',
+                  }}
+                >
+                  Order Ref: <strong>{orderNumber}</strong>
+                </div>
+              )}
+              <div>
+                <button type="button" className="btn-primary" onClick={onBack}>
+                  হোম পেজে ফিরে যান
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit}>
@@ -355,9 +414,32 @@ export default function OrderMemoPage({ items, onBack, onOrderComplete }) {
                 </div>
               </div>
 
+              {submitError && (
+                <div
+                  style={{
+                    marginBottom: 14,
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    background: '#FCEBED',
+                    color: '#A11D3B',
+                    fontSize: 13,
+                    textAlign: 'center',
+                  }}
+                >
+                  {submitError}
+                </div>
+              )}
+
               {/* Golden Submit Button */}
-              <button type="submit" className="memo-submit-btn">
-                <span>অর্ডার নিশ্চিত করুন</span>
+              <button
+                type="submit"
+                className="memo-submit-btn"
+                disabled={submitting}
+                style={{ opacity: submitting ? 0.7 : 1 }}
+              >
+                <span>
+                  {submitting ? 'অর্ডার সংরক্ষণ হচ্ছে...' : 'অর্ডার নিশ্চিত করুন'}
+                </span>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                   ৳{toBnNumber(grandTotal)} <ArrowUpRight size={17} />
                 </span>
